@@ -1,110 +1,44 @@
-# OS2PPC-TCPSTACK
+# x-kernel 3.2 OS/2 PowerPC — Stage 11 (static full graph bootstrap)
 
-An experimental native IPv4 networking stack for **IBM OS/2 Warp PowerPC**, developed and tested on the Motorola PowerStack (Blackhawk). The project provides TCP/IP networking and a socket service without requiring IBM's original TCP/IP runtime.
+This increment starts from Stage 10 and retains the original Arizona ARP, vnet, IPv4, ICMP, UDP and TCP objects, the native UPI/Msg/runtime and the LANIO adapter. It **does not implement a synthetic TCP handshake**. The platform semaphore is still deliberately nonblocking/test-only, the event clock is virtual, and Ethernet hardware is not tested.
 
-## Origin
+## MetaWare build
 
-The protocol implementation is derived from **x-kernel 3.2**, developed at the University of Arizona. This port adapts the original protocol framework to the native OS/2 PowerPC environment, including its LAN driver RPC interface, threads, synchronization, timers and interprocess communication.
+At the extracted package root:
 
-- [Original x-kernel 3.2 source archive](https://ftp.lip6.fr/pub/distributed_systems/xkernel/xkernel.v3.2.tar.gz)
-- [x-kernel programmer's manual](https://www2.cs.arizona.edu/projects/xkernel/www/manual/section3_2.html)
-- [Companion DEC21040 Ethernet driver](https://github.com/terkaa/OS2PPC-DECTULIP)
+    NMAKE -f FULL.MAK
 
-## Architecture
+Run (without Ethernet hardware):
 
-```text
-FTPCLI / PING / NSQUERY / applications
-                 |
-            XKSOCK API
-                 |
-          OS/2 named pipe
-            \PIPE\XKSOCK
-                 |
-          TCPSTACK service
-                 |
-      TCP / UDP / ICMP / IPv4 / ARP
-                 |
-      x-kernel Ethernet / LAN RPC
-                 |
-       Native OS/2 PPC LAN driver
-                 |
-           Ethernet hardware
-```
+    XKNATIVE --start --test --proto --graph --?
 
-The client-side socket interface is implemented in `SRC/XKSOCK.C` and `SRC/XKSOCK.H`. The server in `SRC/XKSRV.C` dispatches requests to the protocol stack. Ethernet reception uses native driver callbacks; transmission uses the OS/2 PPC LAN RPC interface.
+Or simply `XKNATIVE` to run these checks together. `--graph` is new: it creates and initializes the original protocol graph with an in-memory Ethernet mock and a static ARP ROM binding of IP `10.0.0.2` to MAC `00:11:22:33:44:55`. It verifies ARP_GETMYBINDING and VNET_GETNUMINTERFACES (one interface). It then initializes original IP, ICMP, UDP and TCP. The generated graph test does not create any TCP sessions or exchange synthetic SYN packets.
 
-## Features and test status
+`--lanio [et0 [info|rx [mac]]]` retains the optional Stage 8 hardware path. This remains separate from `--graph` and has not been tested on physical Ethernet hardware.
 
-- Static IPv4 configuration, subnet mask, gateway and DNS server.
-- ARP, IPv4, ICMP, UDP and TCP support in the complete development version.
-- Socket operations through the local named-pipe service, including TCP streams, polling and non-blocking operations.
-- Passive-mode FTP client, ICMP ping and DNS A-record lookup utilities.
-- Console diagnostics and optional diagnostic log files.
-- Networking support for the separate Mozilla M7 OS/2 PowerPC port through XKSOCK.
+`NMAKE -f SRC\XKNATIVE.MAK` continues to build the smaller Stage 8 target if needed (without `--proto`/`--graph`).
 
-The development baseline XK47FOC has been tested on the PowerStack with the companion DEC112 interrupt-driven Ethernet driver. Ping, FTP transfers and DNS resolution have been demonstrated during development. Occasional connection failures have been observed; long-term stability is still under evaluation. This is a historical-platform development project, not a production or security-hardened TCP/IP stack.
+## Fixes incorporated from the MetaWare compilation session
 
-The current socket service uses 1,024-byte pipe records and a 4 KiB TCP receive window. It is not a drop-in binary replacement for IBM's socket DLLs.
+- `SRC/PLATFORM.H`: declarations for `semInit`, `semWait`, `semSignal` (implementations remain in `SRC/XKSEM.C`).
+- `SRC/XTYPE.H`: BSD `caddr_t` typedef for the MetaWare TCP headers.
+- `SRC/XKHOST.C`: real `htonl` and `ntohl` linker symbols, implemented by a 32-bit byte-swap routine. No multiline macro required. Also extends prototype number lookup for ARP/RARP, IP, ICMP, UDP and TCP.
+- `SRC/XKIDMAP.C`: rewrite the intentional cache assignment as a separate statement to avoid MetaWare assignment-in-condition warning.
+- `SRC/XKOCSUM.C`: the `long`-to-`int` argument cast remains in place.
+- `.DEF`: retains quoted `.so` imports; no unsupported `EXEFORMAT`/`EXETYPE` directives.
 
-## Requirements and build
+## Host verification
 
-- IBM OS/2 Warp PowerPC and a working native LAN driver (DEC112 is the tested DEC21040 baseline).
-- MetaWare High C/C++ PowerPC toolchain (`HCOPPC`), OS/2 PPC development headers and import libraries, and NMAKE.
-- Preserve the original directory structure and DOS 8.3 source filenames.
+`sh HOSTFULL.SH` builds the original 29 protocol objects, UPI, message and mapping runtime, Ethernet, utilities, and `SRC/XKGRAPH.C`. The resulting host executable passes its existing Ethernet/runtime tests plus protocol-object initialization and original ARP/vnet/IP/ICMP/UDP/TCP graph initialization.
 
-**Source upload status:** The current repository contains the native adaptation, headers, ARP, ICMP and IP sources. The original TCP, UDP and VNET source directories and the complete native threaded build makefile are not yet present. The included `SRC/XKNATIVE.MAK` is an earlier standalone build configuration, not the complete XK47FOC service/client build. Use the complete development distribution until those missing files have been uploaded. A clean native build from this checkout has not yet been verified.
+The Stage 11 graph only verifies static setup. A true TCP SYN/SYN-ACK/ACK test requires asynchronous packet dispatch and functional blocking semaphores; do not interpret startup or link success as TCP correctness. The runtime still needs wall-clock timer integration, driver receive concurrency and full TCP session tests before use on live Ethernet.
 
-## Network configuration
+## File layout
 
-Create a file named `NETWORK.CNF` in the directory from which TCPSTACK is launched. Example values below are illustrative; replace them with the actual network configuration and adapter MAC address.
+- `SRC/XKGRAPH.C`: Stage 11 real protocol graph initialization and checks, using a mock lower Ethernet driver
+- `SRC/XKNETTH.C`: CLI and existing regressions (`--graph` added)
+- `FULL.MAK`: MetaWare full-program target
+- `HOSTFULL.SH`: host build/verification
+- `ARP/`, `VNET/`, `IP/`, `ICMP/`, `UDP/`, `TCP/`: original protocol sources retained
 
-```ini
-device=et0
-address=192.168.1.50
-netmask=255.255.255.0
-route=192.168.1.1
-dns=192.168.1.1
-mac=001122334455
-```
-
-The MAC address can be entered as 12 hexadecimal digits. Set an explicit MAC address if automatic detection is unavailable. Use an unused IPv4 address on your local network.
-
-## Running
-
-With the complete native executables built and the LAN driver installed, start the service in its own OS/2 command session:
-
-```cmd
-TCPSTACK --lanio --config NETWORK.CNF
-```
-
-For diagnostics:
-
-```cmd
-TCPSTACK --lanio --config NETWORK.CNF --verbose --debug TCP.LOG
-```
-
-In another session, run the clients (the FTP client source is `SRC/FTPCLI.C`):
-
-```cmd
-PING 192.168.1.1 -n 4
-NSQUERY example.com
-FTPCLI 192.168.1.10
-```
-
-FTPCLI accepts a numeric IPv4 server address and optional port (default 21). It supports interactive file transfers; use `help` at the client prompt. FTP transfers credentials and data without encryption: use it only on trusted networks. Stop the TCPSTACK service using its native shutdown mechanism before restarting it.
-
-## Source layout
-
-| Directory / file | Purpose |
-| --- | --- |
-| `SRC/` | OS/2 native adaptation, Ethernet RPC bridge, socket client/server and utilities |
-| `INC/` | Original x-kernel protocol headers |
-| `ARP/`, `ICMP/`, `IP/` | Original protocol implementations with platform adaptations |
-| `SRC/XKNETTH.C` | Main service and protocol startup |
-| `SRC/XKCONFIG.C` | NETWORK.CNF parser |
-| `SRC/XKLANRX.C`, `SRC/LANRPC.C` | Native LAN interface |
-| `SRC/XKSOCK.C`, `SRC/XKSRV.C` | Socket API and named-pipe server |
-
-## Copyright and licensing
-
-Original x-kernel source files retain their Arizona Board of Regents copyright notices and applicable upstream terms. The original distribution is the reference for those terms. This repository does not assign a new license to third-party code. Refer to the individual source headers and original distribution before redistribution or reuse.
+All paths are checked for case-insensitive filename collisions. Builds have **not** been verified on MetaWare after these changes; C89 host compilation is not a substitute for PowerPC execution.

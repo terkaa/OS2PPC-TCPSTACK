@@ -1,0 +1,18 @@
+--- XKPAIR31/SRC/XKSRV.C
++++ XKPAIR32/SRC/XKSRV.C
+@@ -116,10 +116,15 @@
+ static xkern_return_t sk_opened(XObj upper,XObj sess,XObj lower,XObj type)
+ {
+  Sk *listen_sk=by_upper(upper),*child;(void)lower;(void)type;
+  if(!listen_sk||listen_sk->mode!=SK_LISTEN||listen_sk->qn>=listen_sk->backlog)return XK_FAILURE;
+  child=alloc_sk();if(!child)return XK_FAILURE;
++ /* Passive xCreateSessn() starts with rcnt=0 and xOpenDone() does
++  * not raise it.  An accepted socket owns a reference, just as xOpen
++  * gives the active side one.  Without it tcpPush() rejects the
++  * accepted side's first reply with XMSG_ERR_HANDLE (EPIPE). */
++ if(xDuplicate(sess)!=XK_SUCCESS){child->used=0;return XK_FAILURE;}
+  child->mode=SK_CONN;child->session=sess;child->port=listen_sk->port;
+  child->local_addr=listen_sk->local_addr;child->local_known=listen_sk->local_known;
+  sess->up=child->upper;
+  listen_sk->pending[listen_sk->qn++]=child->fd;wake(listen_sk);
+  printf("XKS incoming TCP fd=%d\n",child->fd);return XK_SUCCESS;
