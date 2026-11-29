@@ -1,0 +1,16 @@
+NAME TCPSTACK WINDOWCOMPAT
+
+IMPORTS
+    mk_msg_call = "libmk.so".mk_msg_call
+    NS_ConvertUnicodeToPath = "libpnw.so".NS_ConvertUnicodeToPath
+    NS_Resolve = "libpnw.so".NS_Resolve
+    NS_Free = "libpnw.so".NS_Free
+    ns_root_dir = "libpnw.so".ns_root_dir
+    dd_rpc_init_applan = "libaland.so".dd_rpc_init_applan
+    dd_lan_app_server = "libaland.so".dd_lan_app_server
+    port_create = "libmk.so".port_create
+    port_insert_right = "libmk.so".port_insert_right
+    mk_msg_server = "libmk.so".mk_msg_server
+    _mk_portspace_self_ = "libmk.so"._mk_portspace_self_
+    _mk_vmspace_self_ = "libmk.so"._mk_vmspace_self_
+    vm_deallocate = "libmk.so".vm_deallocate
